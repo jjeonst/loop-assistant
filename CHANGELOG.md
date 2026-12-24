@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 - 2026-12-25
+
+- Chat: click the menu bar icon and type. Answers come from the locally installed Claude
+  Code CLI, which runs without tools and only while the chat is in use
+- The line draws something that fits the answer, or starts the stopwatch, shows the latest
+  download or opens the theme gallery when asked
+
 ## 0.2.0 - 2026-12-25
 
 - Renamed from DK to Loop

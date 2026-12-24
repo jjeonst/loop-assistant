@@ -4,8 +4,13 @@ import Foundation
 /// (built from the untracked `local/strings.json`) overrides them.
 enum Strings {
     private static let defaults = [
-        "greeting": "Ready.",
-        "subtitle": "Chat arrives in the next version.",
+        "chat.placeholder": "What can I do for you?",
+        "chat.notInstalled": "Chat needs the Claude Code CLI, which I could not find on this Mac.",
+        "chat.signedOut": "Claude is not signed in. Run claude auth login once in Terminal, then ask again.",
+        "chat.limit": "Your Claude usage limit is reached for now. Please try again later.",
+        "chat.unsafe": "Claude started with tools enabled, so I stopped it to be safe.",
+        "chat.other": "I could not get an answer. Check the internet connection and try again.",
+        "menu.chat": "Chat",
         "found.title": "Here is the file.",
         "found.none": "I could not find a file.",
         "found.noneDetail": "Downloads is empty or access is off.",

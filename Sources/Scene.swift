@@ -21,11 +21,18 @@ struct Scene {
     var detail: String?
     /// Quick moves for values that change while they are on screen.
     var isLive = false
+    /// Free space to keep under the drawing. Nil leaves room for the caption.
+    var roomBelow: CGFloat?
     /// Where new lines come from.
     var entrance = Entrance.menuBar
 
     static func icon(_ shape: String, title: String? = nil, detail: String? = nil, mirrored: Bool = false) -> Scene {
         Scene(items: [Item(shape: shape, mirrored: mirrored)], title: title, detail: detail)
+    }
+
+    /// One of the wide theme scenes, in the current colors.
+    static func place(_ shape: String) -> Scene {
+        Scene(items: [Item(shape: shape, scale: 1.1)], halfSize: CGSize(width: 110, height: 54))
     }
 
     /// Every theme in a grid that fills `size`.

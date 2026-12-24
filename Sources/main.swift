@@ -4,6 +4,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let stage = Stage()
     private let monitor = LoadMonitor()
+    private let brain = Brain()
+    private let chat = ChatPanel()
+    private var question = ""
     private var stopwatch: Stopwatch?
     private var stopwatchTimer: Timer?
     private var isPointing = false
@@ -26,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.stage.setTheme(theme)
         }
         stage.onMoved = { UserDefaults.standard.set(NSStringFromPoint($0), forKey: "center") }
+        connectChat()
+        addEditMenu()
         runDevelopmentCommand()
     }
 
@@ -39,22 +44,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func summon() {
         if stopwatch != nil { return showStopwatch() }
-        begin()
-        let id = turn
-        stage.show(.icon("wave", title: Strings.text("greeting")), at: home, icon: iconPoint) { [weak self] in
-            self?.after(1.2, id) { $0.listen() }
-        }
-    }
-
-    private func listen() {
-        let id = turn
-        stage.show(.icon("listen", title: Strings.text("greeting"), detail: Strings.text("subtitle")), icon: iconPoint)
-        // Nothing to answer yet, so stop turning after a while.
-        after(10, id) { $0.stage.rest() }
+        startChat()
     }
 
     private func dismiss() {
         turn += 1
+        endChat()
         stopwatchTimer?.invalidate()
         stage.hide()
     }
@@ -74,9 +69,94 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if isPointing { finish() }
     }
 
+    // MARK: Chat
+
+    @objc private func startChat() {
+        let place = here
+        begin()
+        let id = turn
+        draw(.icon("wave"), at: place) { [weak self] in
+            self?.after(0.6, id) {
+                $0.draw(.icon("listen"))
+                $0.after(10, id) { $0.stage.rest() }
+            }
+        }
+        chat.open()
+        brain.prepare()
+    }
+
+    private func endChat() {
+        chat.close()
+        brain.forget()
+    }
+
+    /// Draws a scene with the chat panel under it.
+    private func draw(_ scene: Scene, at center: NSPoint? = nil, arrival: (() -> Void)? = nil) {
+        var scene = scene
+        scene.roomBelow = ChatPanel.room
+        stage.show(scene, at: center, icon: iconPoint, arrival: arrival)
+    }
+
+    private func connectChat() {
+        stage.onLayout = { [weak self] in self?.chat.follow($0, in: $1) }
+        chat.onCancel = { [weak self] in self?.dismiss() }
+        chat.onSubmit = { [weak self] in self?.ask($0) }
+        brain.onOrder = { [weak self] in self?.follow($0) }
+        brain.onText = { [weak self] in
+            guard let self, self.chat.isOpen else { return }
+            self.chat.show(question: self.question, answer: $0)
+        }
+        brain.onDone = { [weak self] in
+            // An answer without a drawing still ends the thinking loop.
+            self?.stage.rest()
+        }
+        brain.onFailure = { [weak self] failure in
+            guard let self, self.chat.isOpen else { return }
+            self.draw(.icon("failed"))
+            self.chat.show(question: self.question, answer: Strings.text("chat.\(failure.rawValue)"))
+        }
+    }
+
+    private func ask(_ text: String) {
+        guard !brain.isBusy else { return }
+        turn += 1
+        question = text
+        chat.clearInput()
+        chat.show(question: text, answer: nil)
+        draw(.icon("think"))
+        brain.ask(text)
+    }
+
+    /// Orders were checked by `Brain`. None of them changes a file.
+    private func follow(_ order: Brain.Order) {
+        guard chat.isOpen else { return }
+        switch order {
+        case .shape(let name): draw(.icon(name))
+        case .place(let name): draw(.place(name))
+        case .digits(let value): draw(.row(value, isLive: false))
+        case .stopwatch: startStopwatch()
+        case .latestDownload: showLatestDownload()
+        case .themes: chooseTheme()
+        }
+    }
+
+    /// Copy, paste and the like only work in the chat field when the app has an Edit menu.
+    private func addEditMenu() {
+        let edit = NSMenu(title: "Edit")
+        for (title, action, key) in [("Undo", "undo:", "z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"),
+                                     ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] {
+            edit.addItem(withTitle: title, action: Selector(action), keyEquivalent: key)
+        }
+        let main = NSMenu(), entry = NSMenuItem()
+        entry.submenu = edit
+        main.addItem(entry)
+        NSApp.mainMenu = main
+    }
+
     /// Starts a new action and makes sure the load monitor is watching.
     private func begin() {
         turn += 1
+        endChat()
         isPointing = false
         stopwatchTimer?.invalidate()
         if !stage.isVisible { monitor.startPolling() }
@@ -97,6 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if reason == .game, stage.isVisible {
             turn += 1
             stopwatchTimer?.invalidate()
+            endChat()
             stage.hideImmediately()
         }
     }
@@ -188,6 +269,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             entry.target = self
             menu.addItem(entry)
         }
+        add("menu.chat", #selector(startChat), to: menu)
         add("menu.latest", #selector(showLatestDownload), to: menu)
         add("menu.stopwatch", #selector(startStopwatch), to: menu)
         if stopwatch != nil { add("menu.endStopwatch", #selector(endStopwatch), to: menu) }
@@ -230,7 +312,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Development
 
-    /// `--open`, `--point <file>`, `--stopwatch`, `--themes`, `--pick <number>`, `--drag`, `--hide-after <seconds>`,
+    /// `--ask <question>`, `--brain <program>`, `--open`, `--point <file>`, `--stopwatch`, `--themes`, `--pick <number>`, `--drag`, `--hide-after <seconds>`,
     /// `--record <folder>`
     private func runDevelopmentCommand() {
         let arguments = CommandLine.arguments
@@ -239,6 +321,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             guard let self else { return }
+            if let path = value("--brain") { self.brain.executable = URL(fileURLWithPath: path) }
+            if let text = value("--ask") {
+                self.startChat()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.ask(text) }
+            }
             if arguments.contains("--open") { self.summon() }
             if arguments.contains("--stopwatch") { self.startStopwatch() }
             if let path = value("--point") { self.point(to: URL(fileURLWithPath: path)) }
@@ -261,6 +348,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.15) {
                         self.stage.writeImage(to: URL(fileURLWithPath: folder)
                             .appendingPathComponent(String(format: "%02d.png", i)))
+                        self.chat.writeImage(to: URL(fileURLWithPath: folder)
+                            .appendingPathComponent(String(format: "chat%02d.png", i)))
                     }
                 }
             }
@@ -270,6 +359,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 }
+
+// Writing to a chat process that just ended must not end Loop too.
+signal(SIGPIPE, SIG_IGN)
 
 let app = NSApplication.shared
 let delegate = AppDelegate()

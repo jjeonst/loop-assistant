@@ -23,12 +23,28 @@ Requires macOS 14 or later and the Xcode Command Line Tools.
 open ~/Applications/Loop.app
 ```
 
-Click the menu bar icon to call Loop or send it back. Right-click it for the latest
+Click the menu bar icon to call Loop and type a question, or to send it back. Right-click it for the latest
 download, the stopwatch, themes, pause and quit. Drag the drawing to move it. Click the
 arrow to dismiss it, or the stopwatch to pause it.
 
 UI text is English by default. To use another language, create `local/strings.json`
 with the keys from `Sources/Strings.swift` and reinstall.
+
+## Chat
+
+Chat uses the [Claude Code](https://claude.com/claude-code) CLI on your Mac and your own
+Claude subscription. Sign in once:
+
+```bash
+claude auth login
+```
+
+- Claude runs without tools, connectors or your Claude Code settings, so it cannot read
+  files or run commands. Loop checks this at every start and stops if it is not the case.
+- Questions are sent to Anthropic. Loop keeps the conversation in memory only and forgets
+  it when the chat closes.
+- Claude can ask Loop to draw a known shape, start the stopwatch, show the latest download
+  or open the theme gallery. Anything else is ignored.
 
 ## How the drawing works
 
@@ -38,6 +54,8 @@ with the keys from `Sources/Strings.swift` and reinstall.
 | `Line` | Moves one line from any shape to any other |
 | `Stage` | Overlay window, number of lines, position, dragging |
 | `Scene` | Which shapes go where, including rows of digits |
+| `Brain` | Talks to the Claude Code CLI and checks what it asks for |
+| `ChatPanel` | Text field and answer under the drawing |
 | `Theme` | Three colors and a scene for each place |
 
 A new feature is usually a new shape or scene. The stopwatch, for example, is a row of

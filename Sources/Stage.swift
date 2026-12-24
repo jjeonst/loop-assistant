@@ -5,6 +5,8 @@ import AppKit
 final class Stage: NSObject {
     var onClick: (() -> Void)?
     var onMoved: ((NSPoint) -> Void)?
+    /// The drawing's frame and the usable screen area, whenever a frame is drawn.
+    var onLayout: ((NSRect, NSRect) -> Void)?
     /// Called when the user picks a theme from the gallery, or nil when they click elsewhere.
     var onPick: ((Theme?) -> Void)?
     /// Called once nothing is on screen any more.
@@ -172,6 +174,7 @@ final class Stage: NSObject {
         caption.animator().alphaValue = 0
         placeHandle()
         handle.orderFrontRegardless()
+        layoutChanged(anchor)
         run()
         if isCalm { settled() }
     }
@@ -299,7 +302,7 @@ final class Stage: NSObject {
 
     private func clamp(_ p: NSPoint, _ scene: Scene, on screen: NSScreen) -> NSPoint {
         let area = screen.visibleFrame.offsetBy(dx: -origin.x, dy: -origin.y)
-        let below: CGFloat = scene.title == nil ? 8 : 56
+        let below: CGFloat = scene.roomBelow ?? (scene.title == nil ? 8 : 56)
         return NSPoint(x: min(max(p.x, area.minX + scene.halfSize.width + 8), area.maxX - scene.halfSize.width - 8),
                        y: min(max(p.y, area.minY + scene.halfSize.height + below), area.maxY - scene.halfSize.height - 8))
     }
@@ -388,7 +391,15 @@ final class Stage: NSObject {
             strand.ink.path = path
         }
         CATransaction.commit()
-        caption.place(under: anchor + (pull?.offset ?? .zero), gap: halfSize.height + 8)
+        let middle = anchor + (pull?.offset ?? .zero)
+        caption.place(under: middle, gap: halfSize.height + 8)
+        layoutChanged(middle)
+    }
+
+    private func layoutChanged(_ middle: NSPoint) {
+        guard let onLayout, let screen = NSScreen.screens.first(where: { $0.frame == overlay.frame }) else { return }
+        onLayout(NSRect(x: middle.x + origin.x - halfSize.width, y: middle.y + origin.y - halfSize.height,
+                        width: halfSize.width * 2, height: halfSize.height * 2), screen.visibleFrame)
     }
 
     /// The line's outline: thinner toward the tail while travelling, even once settled.
