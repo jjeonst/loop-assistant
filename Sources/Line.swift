@@ -20,8 +20,8 @@ final class Line {
 
     /// Travels to a shape given in the same coordinates as the body. `snappy` is for
     /// small quick changes such as clock digits.
-    func go(to points: [CGPoint], loop: Shape.Loop?, snappy: Bool, delay: Double, now: Double) {
-        move = Move(from: Path.resample(body), to: points, loop: loop, snappy: snappy, start: now + delay, taper: taper)
+    func go(to points: [CGPoint], loop: Shape.Loop?, snappy: Bool, delay: Double, now: Double, pace: CGFloat = 1) {
+        move = Move(from: Path.resample(body), to: points, loop: loop, snappy: snappy, start: now + delay, taper: taper, pace: pace)
         progress = 0
     }
 
@@ -75,7 +75,7 @@ private final class Move {
     private var arrival: CGFloat?
     private var travelled: CGFloat = 0, loopSpeed: CGFloat = 0, last: CGFloat = 0
 
-    init(from old: [CGPoint], to points: [CGPoint], loop: Shape.Loop?, snappy: Bool, start: Double, taper: CGFloat) {
+    init(from old: [CGPoint], to points: [CGPoint], loop: Shape.Loop?, snappy: Bool, start: Double, taper: CGFloat, pace: CGFloat) {
         let target = loop.map { Line.visible(points, $0) } ?? points
         let link = Move.link(old, target, tight: snappy)
         // Two extra laps give a looping line room to slide before it wraps around.
@@ -91,7 +91,7 @@ private final class Move {
         targetSpeed = loop?.speed ?? 0
         let known = oldLength
         passed = lengths.map { $0 <= known ? 0 : -1 }
-        duration = snappy ? 620 * Line.Feel.speed : min(max(total * 4, 1400), 2700)
+        duration = pace * (snappy ? 620 * Line.Feel.speed : min(max(total * 4, 1400), 2700))
         self.start = start
         self.snappy = snappy
         firstTaper = taper

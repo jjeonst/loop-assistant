@@ -14,6 +14,15 @@ final class Stage: NSObject {
     /// Skips animation: shapes appear in place.
     var isCalm = false
 
+    /// True while the line is away from its place, drawing around a window.
+    private(set) var isTracing = false
+    /// The act on stage, and since when it has been moving.
+    private var act: (act: Act, start: Double?)?
+    private var trip: (trip: Trip, home: CGPoint, start: Double?, arrival: () -> Void)?
+    /// What was drawn last.
+    private(set) var scene: Scene?
+    private var caught: (lasso: Lasso, start: Double?, onCatch: (() -> Void)?, move: (CGFloat?) -> Void, arrival: () -> Void)?
+
     /// False once Loop is on its way back to the menu bar.
     var isVisible: Bool { isOpen && retiring < lines.count }
     /// Center of the scene, in screen coordinates.
@@ -28,6 +37,7 @@ final class Stage: NSObject {
     private var lines: [Line] { strands.map(\.line) }
     private var retiring = 0                          // lines at the end of the list that are leaving
     private var isOpen = false
+    private var activity: NSObjectProtocol?
 
     private var origin = NSPoint.zero                 // of the overlay's screen
     private var anchor = NSPoint.zero, exit = NSPoint.zero
@@ -108,6 +118,8 @@ final class Stage: NSObject {
         let screen = NSScreen.screens.first { $0.frame.contains(wanted) } ?? NSScreen.main ?? NSScreen.screens[0]
         if !isOpen || overlay.frame != screen.frame { open(on: screen, icon: icon) }
 
+        comeBack()
+        self.scene = scene
         isGallery = scene.entrance == .edges
         hovered = nil
         setShade(isGallery)
@@ -125,7 +137,9 @@ final class Stage: NSObject {
         retiring = strands.count - scene.items.count
         for (i, item) in scene.items.enumerated() {
             let strand = strands[i]
-            guard moved || strand.item != item, let shape = ShapeLibrary.shape(item.shape) else { continue }
+            let still = scene.act.map { Shape(points: $0.points(0), loop: nil) } ?? ShapeLibrary.shape(item.shape)
+            guard moved || strand.item != item, let shape = still else { continue }
+            if i == 0 { act = scene.act.map { ($0, nil) } }
             strand.item = item
             strand.width = isGallery ? 5 : 5.2
             strand.out = isGallery ? edgeExit(toward: item.offset) : menuBarExit
@@ -153,9 +167,138 @@ final class Stage: NSObject {
         if isCalm { settled() }
     }
 
+    /// The line leaves its place and draws around `window`, to show what is meant.
+    /// The next scene brings it back.
+    func trace(_ window: NSRect, isQuick: Bool = false, arrival: @escaping () -> Void) {
+        let area = canvas.bounds.insetBy(dx: 9, dy: 9)
+        let frame = window.offsetBy(dx: -origin.x, dy: -origin.y).insetBy(dx: -5, dy: -5).intersection(area)
+        guard !isCalm, isVisible, !isGallery, drag == nil, caught == nil, let strand = strands.first,
+              frame.width > 12, frame.height > 12 else { return arrival() }
+        leavePlace(strand, toward: frame)
+        let from = anchor + (pull?.target ?? .zero)
+        let outline = Lasso.outline(of: frame, isMirrored: from.x < frame.midX, count: max(60, Int((frame.width + frame.height) / 2)))
+        strand.line.go(to: outline, loop: isQuick ? .init(coverage: 0.82, speed: 170) : nil, snappy: isQuick,
+                       delay: 0, now: CACurrentMediaTime(), pace: isQuick ? 0.55 : 1)
+        self.arrival = arrival
+        run()
+    }
+
+    /// The line swings like a lasso, flies off the screen, catches something and pulls it to `frame`.
+    /// `move` gets how far the catch is from its place, and nil once it has arrived for good.
+    /// `onCatch` comes just before the pulling starts.
+    func lasso(_ frame: NSRect, onCatch: @escaping () -> Void = {}, move: @escaping (CGFloat?) -> Void, arrival: @escaping () -> Void) {
+        let hand = anchor + (pull?.target ?? .zero) + NSPoint(x: 0, y: -44)
+        let throwing = Lasso(hand: hand, frame: frame.offsetBy(dx: -origin.x, dy: -origin.y), in: canvas.bounds)
+        // On a second display beside this one the catch would be seen waiting.
+        let start = frame.offsetBy(dx: throwing.distance, dy: 0)
+        let isSeen = NSScreen.screens.contains { $0.frame != overlay.frame && $0.frame.intersects(start) }
+        guard !isCalm, isVisible, !isGallery, drag == nil, !isTracing, !isSeen, let strand = strands.first else {
+            move(nil)
+            return trace(frame, arrival: arrival)
+        }
+        leavePlace(strand, toward: throwing.frame)
+        move(throwing.distance)
+        caught = (throwing, nil, onCatch, move, arrival)
+        self.arrival = nil
+        strand.line.go(to: throwing.points(at: 0), loop: nil, snappy: true, delay: 0, now: CACurrentMediaTime())
+        run()
+    }
+
+    /// A frame on screen, seen from the overlay.
+    func local(_ frame: NSRect) -> NSRect { frame.offsetBy(dx: -origin.x, dy: -origin.y) }
+
+    /// Sends the line across the screen. The next scene brings it back.
+    func travel(_ way: Trip, arrival: @escaping () -> Void = {}) {
+        guard !isCalm, isVisible, !isGallery, drag == nil, caught == nil, let strand = strands.first else { return arrival() }
+        let home = anchor + (pull?.target ?? .zero)
+        leavePlace(strand, toward: canvas.bounds)
+        trip = (way, home, nil, arrival)
+        self.arrival = nil
+        strand.line.go(to: way.points(0, home, canvas.bounds), loop: nil, snappy: true, delay: 0, now: CACurrentMediaTime(), pace: 0.7)
+        run()
+    }
+
+    private func proceed(_ now: Double) {
+        guard let (way, home, start, arrival) = trip, let line = strands.first?.line, line.progress >= 1 else { return }
+        let from = start ?? now
+        trip?.start = from
+        if start == nil { way.sound?.play() }
+        line.jump(to: way.points(min(now - from, way.duration), home, canvas.bounds), loop: nil)
+        guard now - from >= way.duration else { return }
+        trip = nil
+        arrival()
+    }
+
+    /// Changes a drawing that is already in place, without any travelling.
+    func update(_ act: Act, title: String?) {
+        guard isVisible, !isTracing, strands.first?.item?.shape == act.name, strands.first?.line.progress ?? 0 >= 1 else { return }
+        strands.first?.line.jump(to: act.points(0).map { $0 + anchor }, loop: nil)
+        caption.set(title, nil)
+        run()
+    }
+
+    private func perform(_ now: Double) {
+        proceed(now)
+        guard let (current, start) = act, let line = strands.first?.line, line.progress >= 1, !isCalm else { return }
+        let from = start ?? now
+        act?.start = from
+        line.jump(to: current.points(min(now - from, current.duration)).map { $0 + anchor }, loop: nil)
+        if now - from >= current.duration { act = nil }
+    }
+
+    private func pullIn(_ now: Double) {
+        guard let (lasso, start, onCatch, move, arrival) = caught, let line = strands.first?.line else { return }
+        guard let start else {
+            if line.progress >= 1 { caught?.start = now }
+            return
+        }
+        line.jump(to: lasso.points(at: now - start), loop: nil)
+        guard now - start < Lasso.duration else {
+            caught = nil
+            move(nil)
+            return arrival()
+        }
+        if let onCatch, now - start > Lasso.swing + Lasso.flight - 0.12 {
+            caught?.onCatch = nil
+            onCatch()
+            Sounds.catch.play()
+        }
+        move(lasso.offset(at: now - start))
+    }
+
+    private func leavePlace(_ strand: Strand, toward frame: NSRect) {
+        if !isTracing, let pull { strand.line.translate(by: pull.offset) }
+        isTracing = true
+        act = nil
+        trip = nil
+        strand.item = nil
+        strand.axisFrom = strand.axisFrom.mix(strand.axisTo, strand.line.progress)
+        strand.axisTo = Strand.Axis(center: NSPoint(x: frame.midX, y: frame.midY),
+                                    half: NSPoint(x: max(frame.width * 0.45, 20), y: max(frame.height * 0.45, 12)))
+    }
+
+    /// Whatever the lasso holds must not stay outside the screen.
+    private func letGo() {
+        let move = caught?.move
+        caught = nil
+        move?(nil)
+    }
+
+    /// From here on the line moves together with its place again.
+    private func comeBack() {
+        letGo()
+        trip = nil
+        guard isTracing else { return }
+        isTracing = false
+        if let pull { strands.first?.line.translate(by: pull.offset * -1) }
+    }
+
     /// Sends every line back into the menu bar.
     func hide() {
         guard isVisible else { return }
+        letGo()
+        act = nil
+        trip = nil
         handle.orderOut(nil)
         pendingCaption = nil
         caption.animator().alphaValue = 0
@@ -252,6 +395,9 @@ final class Stage: NSObject {
         CATransaction.commit()
         overlay.orderFrontRegardless()
         isOpen = true
+        // macOS slows down apps in the background, which would make everything here stutter.
+        activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+                                                         reason: "Loop is on screen")
     }
 
     private func close() {
@@ -259,7 +405,11 @@ final class Stage: NSObject {
         link = nil
         strands.forEach { $0.remove() }
         strands = []
+        letGo()
+        act = nil
+        trip = nil
         pull = nil
+        isTracing = false
         isGallery = false
         retiring = 0
         drag = nil
@@ -268,6 +418,8 @@ final class Stage: NSObject {
         overlay.orderOut(nil)
         handle.orderOut(nil)
         isOpen = false
+        activity.map(ProcessInfo.processInfo.endActivity)
+        activity = nil
         pendingCaption = nil
     }
 
@@ -288,19 +440,36 @@ final class Stage: NSObject {
 
     private func run() {
         guard link == nil else { return }
+        lastTick = CACurrentMediaTime()
         link = overlay.contentView?.displayLink(target: self, selector: #selector(tick))
         link?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         link?.add(to: .main, forMode: .common)
     }
 
+    /// Development only: when the last frame was drawn, to find stutters.
+    private var lastTick = 0.0
+    private static let isTraced = CommandLine.arguments.contains("--trace")
+
     @objc private func tick() {
         let now = CACurrentMediaTime()
+        defer {
+            if Stage.isTraced {
+                let gap = Int((now - lastTick) * 1000), work = Int((CACurrentMediaTime() - now) * 1000)
+                if gap > 50 && gap < 3000 || work > 12 {
+                    FileHandle.standardError.write(Data("STUTTER gap \(gap) work \(work) ms\n".utf8))
+                }
+                lastTick = now
+            }
+        }
         var isMoving = drag != nil
         for strand in strands where strand.line.step(now) { isMoving = true }
+        if caught != nil || (act != nil || trip != nil) && !isCalm { isMoving = true }
+        pullIn(now)
+        perform(now)
         if !finishDragIfSettled(now) { isMoving = true }
         draw(now)
         // Settled lines only drift, which needs fewer frames.
-        let isSettled = pull == nil && lines.allSatisfy { $0.progress >= 1 }
+        let isSettled = pull == nil && caught == nil && act == nil && trip == nil && lines.allSatisfy { $0.progress >= 1 }
         let rate: Float = isSettled ? 30 : 60
         if link?.preferredFrameRateRange.preferred != rate {
             link?.preferredFrameRateRange = CAFrameRateRange(minimum: rate / 2, maximum: rate, preferred: rate)
@@ -343,12 +512,12 @@ final class Stage: NSObject {
         CATransaction.setDisableActions(true)
         for strand in strands {
             var points = strand.line.body
-            if let pull {
+            if let pull, !isTracing {
                 for i in points.indices { points[i] = pull.apply(points[i], at: CGFloat(i) * 1.8, around: anchor) }
             }
             var axis = strand.axisFrom.mix(strand.axisTo, strand.line.progress)
-            if let pull { axis.center = axis.center + pull.offset }
-            strand.draw(points, axis: axis, isSimple: strands.count > 6)
+            if let pull, !isTracing { axis.center = axis.center + pull.offset }
+            strand.draw(points, axis: axis, isSimple: strands.count > 6 || isTracing)
         }
         CATransaction.commit()
         let middle = anchor + (pull?.offset ?? .zero)
@@ -404,7 +573,7 @@ final class Stage: NSObject {
         pull?.step(now)
         guard let pull else { return true }
         guard drag == nil, pull.isCalm || isCalm else { return false }
-        for strand in strands {
+        for strand in strands where !isTracing {
             strand.line.translate(by: pull.target)
             strand.axisFrom.center = strand.axisFrom.center + pull.target
             strand.axisTo.center = strand.axisTo.center + pull.target

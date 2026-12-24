@@ -8,6 +8,7 @@ APP="${TMPDIR:-/tmp}/loop-assistant-build/Loop.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp Info.plist "$APP/Contents/Info.plist"
+cp assets/AppIcon.icns assets/sounds/*.wav "$APP/Contents/Resources/"
 if [ -f local/strings.json ]; then cp local/strings.json "$APP/Contents/Resources/"; fi
 swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" Sources/*.swift -o "$APP/Contents/MacOS/Loop"
 # With the optional local certificate, permissions survive new builds.

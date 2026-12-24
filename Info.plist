@@ -5,12 +5,18 @@
     <key>CFBundleIdentifier</key><string>io.github.jjeonst.loop-assistant</string>
     <key>CFBundleName</key><string>Loop</string>
     <key>CFBundleExecutable</key><string>Loop</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.4.0</string>
-    <key>CFBundleVersion</key><string>5</string>
+    <key>CFBundleShortVersionString</key><string>0.5.0</string>
+    <key>CFBundleVersion</key><string>6</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSDownloadsFolderUsageDescription</key><string>Loop shows you your most recent download.</string>
+    <key>NSAppleEventsUsageDescription</key><string>Loop asks this app directly to do what you ask for.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key><string>Loop adds events and answers questions about your calendar when you ask.</string>
+    <key>NSRemindersFullAccessUsageDescription</key><string>Loop adds reminders and answers questions about them when you ask.</string>
+    <key>NSLocationUsageDescription</key><string>Loop shows where you are and the weather and places around you.</string>
+    <key>NSLocationWhenInUseUsageDescription</key><string>Loop shows where you are and the weather and places around you.</string>
     <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>

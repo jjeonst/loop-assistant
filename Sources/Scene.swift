@@ -27,11 +27,20 @@ struct Scene {
     var roomBelow: CGFloat?
     /// Where new lines come from.
     var entrance = Entrance.menuBar
+    /// Moves the first item for as long as the act lasts.
+    var act: Act?
 
     static func icon(_ shape: String, title: String? = nil, detail: String? = nil, mirrored: Bool = false,
                      flipped: Bool = false) -> Scene {
-        Scene(items: [Item(shape: shape, mirrored: mirrored, flipped: flipped)], title: title, detail: detail)
+        if !mirrored, !flipped, let act = Act.icon(shape) {
+            var scene = Scene.act(act)
+            (scene.title, scene.detail) = (title, detail)
+            return scene
+        }
+        return Scene(items: [Item(shape: shape, mirrored: mirrored, flipped: flipped)], title: title, detail: detail)
     }
+
+    static func act(_ act: Act) -> Scene { Scene(items: [Item(shape: act.name, scale: 1)], act: act) }
 
     /// One of the wide theme scenes, in the current colors.
     static func place(_ shape: String) -> Scene {

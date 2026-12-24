@@ -36,6 +36,45 @@ enum ShapeLibrary {
         add("several", Path.sample(200) { u in
             p(-48 + 96 * u - 17 * sin(u * turn * 3), -20 * cos(u * turn * 3))
         })
+        // Places and things
+        add("pin", Path.svg("M0 48C-12 24 -34 8 -34 -14C-34 -34 -18 -48 0 -48C18 -48 34 -34 34 -14C34 8 12 24 0 48V0")
+            + Path.arc(0, -14, 14, 90, -270), rounding: 1.4)
+        add("route", Path.arc(-34, 32, 11, 270, -90)
+            + Path.svg("M-34 21C-34 -8 -4 -4 0 4C6 18 34 14 34 -14V-20") + Path.arc(34, -32, 12, 90, 450), rounding: 1.6)
+        add("calendar", Path.svg("M-42 -16H42V42H-42V-32H-20V-44V-32H20V-44V-32H42V-16"), rounding: 1.4)
+        add("note", Path.svg("M-32 -46H32V46H-32V-46V-22H14H-32V0H14H-32V22H0"), rounding: 1.4)
+        add("gear", Path.sample(320) { u in
+            let a = u * turn, r = 38 + 7 * tanh(3 * sin(a * 8))
+            return p(r * sin(a), r * cos(a))
+        } + Path.arc(0, 0, 14, 90, -270), rounding: 1.2)
+        add("play", Path.svg("M-28 -40L42 0L-28 40V-40"))
+        add("music", Path.svg("M74 70C74 60 48 60 48 71C48 82 74 82 74 70V20L138 8V60C138 50 112 50 112 61C112 72 138 72 138 60")
+            .map { $0 - p(93, 42) }, rounding: 1)
+        add("window", Path.svg("M-48 -18H48V36H-48V-36H48V-18"), rounding: 1.6)
+        add("picture", Path.svg("M-46 34V-34H46V34H-46L-16 -4L4 20L20 4L46 34"), rounding: 1.2)
+        add("globe", Path.arc(0, 0, 43, 180, 540) + [p(43, 0)] + Path.arc(0, 0, 43, 0, 90)
+            + Path.svg("M0 -43C-26 -26 -26 26 0 43C26 26 26 -26 0 -43"), rounding: 1.2)
+        add("chart", Path.svg("M-48 34L-20 2L2 18L44 -32H22H44V-10"), rounding: 1.2)
+        add("speaker", Path.svg("M18 -22C32 -9 32 9 18 22L-4 36V-36L-26 -14H-46V14H-26L-4 36"), rounding: 1.4)
+        add("wifi", Path.arc(0, 36, 74, 225, 315) + Path.arc(0, 36, 49, 315, 225) + Path.arc(0, 36, 24, 225, 315)
+            + [p(0, 36)], rounding: 1.6)
+        add("bolt", Path.svg("M12 -48L-28 8H-2L-12 48L30 -12H4L12 -48"), rounding: 1.2)
+        add("disk", Path.svg("M-38 -28C-38 -46 38 -46 38 -28C38 -10 -38 -10 -38 -28V28C-38 46 38 46 38 28V-28"), rounding: 1.4)
+        // Topics
+        add("book", Path.svg("M0 36C-14 25 -32 24 -48 30V-30C-32 -37 -14 -36 0 -26C14 -36 32 -37 48 -30V30C32 24 14 25 0 36V-26"), rounding: 1.4)
+        add("bulb", Path.svg("M-14 26C-14 12 -34 4 -34 -16C-34 -36 -18 -48 0 -48C18 -48 34 -36 34 -16C34 4 14 12 14 26H-14V38C-8 48 8 48 14 38V26"), rounding: 1.4)
+        add("person", Path.svg("M-42 44C-42 16 -22 9 -8 5C-28 -6 -26 -46 0 -46C26 -46 28 -6 8 5C22 9 42 16 42 44H-42"), rounding: 1.4)
+        add("heart", Path.svg("M0 42C-20 24 -46 6 -46 -16C-46 -44 -10 -46 0 -20C10 -46 46 -44 46 -16C46 6 20 24 0 42"), rounding: 1.2)
+        add("bowl", Path.svg("M-46 -2H46C46 26 26 40 0 40C-26 40 -46 26 -46 -2H0C-14 -16 12 -24 0 -42"), rounding: 1.4)
+        add("cup", Path.svg("M-36 -20H22V16C22 40 -36 40 -36 16V-20H22C48 -22 48 14 22 12"), rounding: 1.4)
+        add("mail", Path.svg("M-46 -30H46V30H-46V-30L0 8L46 -30"), rounding: 1.2)
+        add("bubble", Path.svg("M-14 26L-30 44V26C-56 24 -50 -36 -26 -36H26C56 -36 56 26 26 26H-14"), rounding: 1.4)
+        add("flag", Path.svg("M-32 48V-44C-12 -56 10 -30 40 -42V6C10 18 -12 -8 -32 4"), rounding: 1.2)
+        add("star", (0...10).map { k in
+            let a = CGFloat(k) * turn / 10, r: CGFloat = k % 2 == 0 ? 48 : 21
+            return p(r * sin(a), 3 - r * cos(a))
+        }, rounding: 1.2)
+        add("plane", Path.svg("M46 -40L-46 0L-12 12L46 -40L-2 18L14 42L46 -40"), rounding: 0.8)
         // Weather
         add("sun", Path.sample(240) { u in
             let a = u * turn, r = 37 + 11 * cos(a * 10)

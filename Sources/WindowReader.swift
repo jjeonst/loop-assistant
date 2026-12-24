@@ -1,7 +1,7 @@
 import AppKit
 
-/// Finds an app's front window and reads the text shown in it. Loop only reads the
-/// Weather app, right after opening it itself.
+/// Finds an app's front window and reads the text shown in it. This is used for the Weather
+/// app only; `Hands` reads the apps the user has allowed.
 enum WindowReader {
     struct Window {
         let id: CGWindowID
