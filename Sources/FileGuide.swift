@@ -48,7 +48,7 @@ enum FileGuide {
         return nil
     }
 
-    fileprivate static func frame(of window: [String: Any]) -> NSRect? {
+    static func frame(of window: [String: Any]) -> NSRect? {
         guard let bounds = window[kCGWindowBounds as String] as? NSDictionary,
               let rect = CGRect(dictionaryRepresentation: bounds) else { return nil }
         return flip(rect)

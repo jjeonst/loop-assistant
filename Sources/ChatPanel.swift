@@ -1,6 +1,7 @@
 import AppKit
 
-/// A text field under the drawing, with the answer below it.
+/// A text field under the drawing, with the answer below it. Once the line has settled, the
+/// dark card behind the text grows upward and takes in the drawing too.
 final class ChatPanel: NSObject, NSTextFieldDelegate {
     var onSubmit: ((String) -> Void)?
     var onCancel: (() -> Void)?
@@ -12,6 +13,8 @@ final class ChatPanel: NSObject, NSTextFieldDelegate {
     private let panel = KeyPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                  backing: .buffered, defer: false)
     private let field = NSTextField(), scroll = NSScrollView(), text = NSTextView()
+    private let card = CALayer()
+    private var isEmbracing = false
     private var scene = NSRect.zero, area = NSRect.zero
 
     var isOpen: Bool { panel.isVisible }
@@ -20,8 +23,9 @@ final class ChatPanel: NSObject, NSTextFieldDelegate {
         super.init()
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.level = .statusBar
+        panel.hasShadow = false
+        // Just below the drawing.
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue - 1)
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
@@ -29,8 +33,11 @@ final class ChatPanel: NSObject, NSTextFieldDelegate {
 
         let view = NSView()
         view.wantsLayer = true
-        view.layer?.backgroundColor = NSColor(white: 0.08, alpha: 0.86).cgColor
-        view.layer?.cornerRadius = 12
+        card.backgroundColor = NSColor(white: 0.07, alpha: 0.88).cgColor
+        card.borderColor = NSColor(white: 1, alpha: 0.12).cgColor
+        card.borderWidth = 1
+        card.cornerRadius = 14
+        view.layer?.addSublayer(card)
         panel.contentView = view
 
         field.isBordered = false
@@ -45,6 +52,7 @@ final class ChatPanel: NSObject, NSTextFieldDelegate {
         view.addSubview(field)
 
         text.isEditable = false
+        text.linkTextAttributes = [.cursor: NSCursor.pointingHand]
         text.drawsBackground = false
         text.textContainerInset = .zero
         text.textContainer?.lineFragmentPadding = 0
@@ -58,11 +66,19 @@ final class ChatPanel: NSObject, NSTextFieldDelegate {
 
     func open() {
         field.stringValue = ""
+        isEmbracing = false
         show(question: nil, answer: nil)
         focus()
     }
 
     func close() { panel.orderOut(nil) }
+
+    /// Grows the card around the drawing.
+    func embrace(animated: Bool) {
+        guard isOpen, !isEmbracing else { return }
+        isEmbracing = true
+        layout(growing: animated)
+    }
 
     func focus() {
         panel.makeKeyAndOrderFront(nil)
@@ -77,7 +93,7 @@ final class ChatPanel: NSObject, NSTextFieldDelegate {
         layout()
     }
 
-    func show(question: String?, answer: String?) {
+    func show(question: String?, answer: String?, sources: [URL] = []) {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = 3
         let content = NSMutableAttributedString()
@@ -89,12 +105,21 @@ final class ChatPanel: NSObject, NSTextFieldDelegate {
             content.append(NSAttributedString(string: (question == nil ? "" : "\n") + answer, attributes: [
                 .font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.white, .paragraphStyle: style]))
         }
+        for (i, url) in sources.enumerated() {
+            // The real address, so a link cannot pretend to lead somewhere else.
+            let host = (url.host ?? "").replacingOccurrences(of: "www.", with: "", options: .anchored)
+            content.append(NSAttributedString(string: i == 0 ? "\n" : "    ", attributes: [.font: NSFont.systemFont(ofSize: 12)]))
+            content.append(NSAttributedString(string: host, attributes: [
+                .font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor(white: 1, alpha: 0.7), .link: url,
+                .underlineStyle: NSUnderlineStyle.single.rawValue, .paragraphStyle: style]))
+        }
         text.textStorage?.setAttributedString(content)
         layout()
     }
 
-    private func layout() {
-        let width = Self.width, inner = width - 28
+    private func layout(growing: Bool = false) {
+        // Wide drawings, such as long numbers, widen the card.
+        let width = max(Self.width, scene.width + 32), inner = width - 28
         // The scroll bar may take 17 points, so the text stays clear of it.
         let line = inner - 6
         var answer: CGFloat = 0
@@ -105,9 +130,18 @@ final class ChatPanel: NSObject, NSTextFieldDelegate {
             answer = min(ceil(manager.usedRect(for: container).height), max(room, 60))
         }
         let height = Self.inputHeight + (answer > 0 ? answer + 14 : 0)
+        // The window always reaches around the drawing. Its clear part lets clicks through.
+        let full = height + 10 + scene.height + 8
         let x = min(max(scene.midX - width / 2, area.minX + 8), area.maxX - width - 8)
-        panel.setFrame(NSRect(x: x.rounded(), y: (scene.minY - 10 - height).rounded(), width: width, height: height),
+        panel.setFrame(NSRect(x: x.rounded(), y: (scene.minY - 10 - height).rounded(), width: width, height: full),
                        display: true)
+        CATransaction.begin()
+        if growing {
+            CATransaction.setAnimationDuration(0.45)
+            CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
+        } else { CATransaction.setDisableActions(true) }
+        card.frame = CGRect(x: 0, y: 0, width: width, height: isEmbracing ? full : height)
+        CATransaction.commit()
         field.frame = NSRect(x: 14, y: height - 30, width: inner, height: 20)
         scroll.frame = NSRect(x: 14, y: 14, width: inner + 12, height: answer)
         scroll.isHidden = answer == 0

@@ -39,21 +39,29 @@ Claude subscription. Sign in once:
 claude auth login
 ```
 
-- Claude runs without tools, connectors or your Claude Code settings, so it cannot read
-  files or run commands. Loop checks this at every start and stops if it is not the case.
+- Claude gets one tool, web search. It runs without connectors or your Claude Code settings
+  and cannot read files or run commands. Loop checks this at every start and stops if it is
+  not the case.
+- It searches only as a last resort, when neither its own knowledge nor a Mac app can answer.
+  Sources appear under the answer.
 - A sandbox also blocks Claude from Desktop, Documents, Downloads, media folders, iCloud
   Drive and external disks.
 - Questions are sent to Anthropic. Loop keeps the conversation in memory only and forgets
   it when the chat closes.
 - Claude can ask Loop to draw a known shape, start the stopwatch, show the latest download
-  or open the theme gallery. Anything else is ignored.
+  or open the theme gallery. It can also ask Loop to open the weather, a map, directions, an
+  installed app, a common folder, a settings page or a video search. Anything else is ignored,
+  and none of these change, send or delete anything.
+- For weather questions, Loop reads the Weather app and sends Claude the part about the place
+  you asked for. The list of saved places, including your current location, is left out. No
+  other app is read. Place names go to Apple to look up their coordinates.
 
 ## Permissions
 
 | Permission | Used for |
 |---|---|
 | Downloads folder | "Show latest download" |
-| Accessibility (optional), called Device Control and Data Access in newer macOS versions | Pointing at the exact file instead of its window |
+| Accessibility (optional), called Device Control and Data Access in newer macOS versions | Pointing at the exact file, and explaining what the Weather app shows |
 
 macOS asks again after every new build, because it treats each one as a different app. To
 be asked only once, create a local signing certificate before installing:
@@ -68,9 +76,12 @@ be asked only once, create a local signing certificate before installing:
 |---|---|
 | `ShapeLibrary` | Named one-stroke shapes: actions, digits, theme scenes |
 | `Line` | Moves one line from any shape to any other |
+| `Strand` | How a line looks: glow, tube and bright core |
 | `Stage` | Overlay window, number of lines, position, dragging |
 | `Scene` | Which shapes go where, including rows of digits |
 | `Brain` | Talks to the Claude Code CLI and checks what it asks for |
+| `Desk` | Opens apps, places, folders and settings |
+| `WindowReader` | Finds a window and reads the Weather app |
 | `ChatPanel` | Text field and answer under the drawing |
 | `Theme` | Three colors and a scene for each place |
 

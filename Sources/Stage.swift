@@ -41,26 +41,6 @@ final class Stage: NSObject {
     private var drag: (mouse: NSPoint, moved: Bool)?
     private var pull: Pull?
 
-    /// One line with its own ink. The gradient is masked by the line's outline.
-    private final class Strand {
-        let line: Line
-        let gradient = CAGradientLayer(), ink = CAShapeLayer()
-        var item: Scene.Item?
-        var axisFrom: Axis, axisTo: Axis
-        var label: CaptionView?
-        /// The way out, from just inside the visible area to just outside.
-        var out: [CGPoint]
-        var width: CGFloat = 5.2
-
-        init(out: [CGPoint]) {
-            self.out = out
-            line = Line(body: out.reversed())
-            axisFrom = Axis(center: out[0])
-            axisTo = axisFrom
-            gradient.mask = ink
-        }
-    }
-
     /// While dragged, the drawing keeps its shape. It trails the mouse slightly, leans
     /// into the movement and shivers a little, then calms down.
     private struct Pull {
@@ -91,14 +71,6 @@ final class Stage: NSObject {
         }
     }
 
-    /// The gradient's direction, so colors stay put while shapes change.
-    private struct Axis {
-        var center = NSPoint.zero, half = NSPoint(x: 66, y: 60)
-        func mix(_ other: Axis, _ t: CGFloat) -> Axis {
-            Axis(center: center + (other.center - center) * t, half: half + (other.half - half) * t)
-        }
-    }
-
     override init() {
         super.init()
         overlay.ignoresMouseEvents = true
@@ -123,7 +95,7 @@ final class Stage: NSObject {
         self.theme = theme
         // Lines that are leaving keep the colors they had.
         for strand in strands where strand.item != nil && strand.item?.theme == nil {
-            strand.gradient.colors = theme.colors.map(\.cgColor)
+            strand.setColors(of: theme)
         }
     }
 
@@ -157,11 +129,11 @@ final class Stage: NSObject {
             strand.item = item
             strand.width = isGallery ? 5 : 5.2
             strand.out = isGallery ? edgeExit(toward: item.offset) : menuBarExit
-            strand.gradient.colors = (item.theme ?? theme).colors.map(\.cgColor)
+            strand.setColors(of: item.theme ?? theme)
             strand.axisFrom = strand.axisFrom.mix(strand.axisTo, strand.line.progress)
             strand.axisTo = item.theme == nil
-                ? Axis(center: target, half: NSPoint(x: scene.halfSize.width * 0.9, y: scene.halfSize.height * 0.85))
-                : Axis(center: target + item.offset, half: NSPoint(x: item.theme?.isUpward == true ? 0 : 96 * item.scale, y: 40 * item.scale))
+                ? Strand.Axis(center: target, half: NSPoint(x: scene.halfSize.width * 0.9, y: scene.halfSize.height * 0.85))
+                : Strand.Axis(center: target + item.offset, half: NSPoint(x: item.theme?.isUpward == true ? 0 : 96 * item.scale, y: 40 * item.scale))
             setLabel(item, of: strand, at: target)
             let points = shape.points.map { q in
                 CGPoint(x: (item.mirrored ? -q.x : q.x) * item.scale, y: (item.flipped ? -q.y : q.y) * item.scale) + item.offset + target
@@ -233,8 +205,8 @@ final class Stage: NSObject {
 
     private func addStrand(out: [CGPoint]) {
         let strand = Strand(out: out)
-        strand.gradient.colors = theme.colors.map(\.cgColor)
-        canvas.addSublayer(strand.gradient)
+        strand.setColors(of: theme)
+        canvas.addSublayer(strand.layer)
         strands.append(strand)
     }
 
@@ -285,10 +257,7 @@ final class Stage: NSObject {
     private func close() {
         link?.invalidate()
         link = nil
-        for strand in strands {
-            strand.gradient.removeFromSuperlayer()
-            strand.label?.removeFromSuperview()
-        }
+        strands.forEach { $0.remove() }
         strands = []
         pull = nil
         isGallery = false
@@ -363,8 +332,7 @@ final class Stage: NSObject {
     private func removeRetired() {
         while retiring > 0, strands.count > 1, let last = strands.last, last.line.progress >= 1 {
             strands.removeLast()
-            last.gradient.removeFromSuperlayer()
-            last.label?.removeFromSuperview()
+            last.remove()
             retiring -= 1
         }
     }
@@ -378,19 +346,9 @@ final class Stage: NSObject {
             if let pull {
                 for i in points.indices { points[i] = pull.apply(points[i], at: CGFloat(i) * 1.8, around: anchor) }
             }
-            let path = outline(points, taper: strand.line.taper, width: strand.width)
-            let box = path.boundingBoxOfPath.insetBy(dx: -2, dy: -2).integral
-            guard !box.isNull, box.width > 0, box.height > 0 else { continue }
             var axis = strand.axisFrom.mix(strand.axisTo, strand.line.progress)
             if let pull { axis.center = axis.center + pull.offset }
-            func unit(_ p: NSPoint) -> CGPoint {
-                CGPoint(x: (p.x - box.minX) / box.width, y: (p.y - box.minY) / box.height)
-            }
-            strand.gradient.frame = box
-            strand.gradient.startPoint = unit(axis.center - axis.half)
-            strand.gradient.endPoint = unit(axis.center + axis.half)
-            strand.ink.position = CGPoint(x: -box.minX, y: -box.minY)
-            strand.ink.path = path
+            strand.draw(points, axis: axis, isSimple: strands.count > 6)
         }
         CATransaction.commit()
         let middle = anchor + (pull?.offset ?? .zero)
@@ -404,25 +362,6 @@ final class Stage: NSObject {
                         width: halfSize.width * 2, height: halfSize.height * 2), screen.visibleFrame)
     }
 
-    /// The line's outline: thinner toward the tail while travelling, even once settled.
-    private func outline(_ points: [CGPoint], taper: CGFloat, width: CGFloat) -> CGPath {
-        func stroke(_ part: [CGPoint], _ width: CGFloat) -> CGPath {
-            let path = CGMutablePath()
-            path.addLines(between: part)
-            return path.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 1)
-        }
-        guard taper >= 0.005 else { return stroke(points, width) }
-        let path = CGMutablePath(), count = points.count, parts = strands.count > 6 ? 14 : 40
-        for part in 0..<parts {
-            let from = part * (count - 1) / parts, to = max(from + 1, (part + 1) * (count - 1) / parts)
-            guard to < count else { continue }
-            let u = (CGFloat(part) + 0.5) / CGFloat(parts)
-            let thin = 0.45 * taper * (1 - pow(min(1, u / 0.4), 0.7))
-            path.addPath(stroke(Array(points[from...to]), width * (1 - thin)))
-        }
-        return path
-    }
-
     /// Development only: draws the lines as they are now, without anything else on screen.
     func writeImage(to url: URL) {
         let size = canvas.bounds.size
@@ -431,20 +370,7 @@ final class Stage: NSObject {
                                       bytesPerRow: 0, space: space,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return }
-        for strand in strands {
-            let gradient = strand.gradient, box = gradient.frame
-            guard let path = strand.ink.path, let colors = gradient.colors,
-                  let fill = CGGradient(colorsSpace: space, colors: colors as CFArray, locations: nil) else { continue }
-            func place(_ p: CGPoint) -> CGPoint {
-                CGPoint(x: box.minX + p.x * box.width, y: box.minY + p.y * box.height)
-            }
-            context.saveGState()
-            context.addPath(path)
-            context.clip()
-            context.drawLinearGradient(fill, start: place(gradient.startPoint), end: place(gradient.endPoint),
-                                       options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-            context.restoreGState()
-        }
+        strands.forEach { $0.render(in: context) }
         guard let image = context.makeImage() else { return }
         try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
     }
@@ -557,7 +483,7 @@ private final class GripView: NSView {
 }
 
 /// Short text under the line. Only the text has a backing, like a subtitle.
-private final class CaptionView: NSView {
+final class CaptionView: NSView {
     private let title = NSTextField(labelWithString: ""), detail = NSTextField(labelWithString: "")
 
     init() {

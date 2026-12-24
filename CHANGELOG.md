@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 - 2026-12-25
+
+- Loop opens things on the Mac when asked: the weather for a place, maps, directions, apps,
+  common folders, settings and video searches. It moves beside the window it opened
+- For the weather, Loop reads the Weather app and Claude explains what it shows
+- As a last resort, chat searches the web and links its sources
+- Weather drawings: sun, cloud, umbrella and snow
+- The line glows like a neon tube, with a soft dark edge so it stands out on any wallpaper
+- In chat, the dark card grows around the drawing once the line has settled
+
 ## 0.3.1 - 2026-12-25
 
 - The arrow follows the Finder window and returns to the file after a drag. With the

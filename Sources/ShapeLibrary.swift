@@ -36,6 +36,21 @@ enum ShapeLibrary {
         add("several", Path.sample(200) { u in
             p(-48 + 96 * u - 17 * sin(u * turn * 3), -20 * cos(u * turn * 3))
         })
+        // Weather
+        add("sun", Path.sample(240) { u in
+            let a = u * turn, r = 37 + 11 * cos(a * 10)
+            return p(r * sin(a), r * cos(a))
+        }, rounding: 1.4)
+        add("cloud", Path.svg("M-34 26C-56 26 -58 -2 -36 -5C-36 -30 -4 -38 6 -18C20 -30 42 -18 37 1C56 4 54 26 36 26H-34"))
+        add("umbrella", Path.svg("M0 -42C-30 -42 -50 -22 -50 2C-42 -8 -26 -8 -17 2C-10 -8 10 -8 17 2C26 -8 42 -8 50 2C50 -22 30 -42 0 -42V34C0 50 -20 50 -20 36"),
+            rounding: 1.4)
+        var flake: [CGPoint] = [p(0, 0)]
+        for k in 0..<6 {
+            let a = CGFloat(k) * turn / 6
+            func q(_ r: CGFloat, _ side: CGFloat) -> CGPoint { p(r * sin(a) + side * cos(a), r * cos(a) - side * sin(a)) }
+            flake += [q(28, 0), q(40, 11), q(28, 0), q(47, 0), q(28, 0), q(40, -11), q(28, 0), p(0, 0)]
+        }
+        add("snow", flake, rounding: 0.8)
         add("folder", Path.svg("M-50 36V-34H-16L-6 -22H50V36H-50"))
         add("undo", Path.arc(0, 0, 38, 110, -180) + [p(-38, 18), p(-54, -4), p(-22, -4), p(-38, 18)])
         add("knot", Path.sample(120) { u in p(-50 + 100 * u + 44 * sin(u * turn), 24 - 25 * (1 - cos(u * turn))) })

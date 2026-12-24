@@ -80,12 +80,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         begin()
         let id = turn
         draw(.icon("wave"), at: place) { [weak self] in
+            self?.chat.embrace(animated: self?.stage.isCalm == false)
             self?.after(0.6, id) {
                 $0.draw(.icon("listen"))
                 $0.after(10, id) { $0.stage.rest() }
             }
         }
         chat.open()
+        if stage.isCalm { chat.embrace(animated: false) }
         brain.prepare()
     }
 
@@ -108,7 +110,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         brain.onOrder = { [weak self] in self?.follow($0) }
         brain.onText = { [weak self] in
             guard let self, self.chat.isOpen else { return }
-            self.chat.show(question: self.question, answer: $0)
+            self.chat.show(question: self.question, answer: $0, sources: $1)
+        }
+        brain.onSearch = { [weak self] in
+            guard let self, self.chat.isOpen else { return }
+            self.draw(.icon("search"))
+            self.chat.show(question: self.question, answer: Strings.text("chat.searching"))
         }
         brain.onDone = { [weak self] in
             // An answer without a drawing still ends the thinking loop.
@@ -141,7 +148,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .stopwatch: startStopwatch()
         case .latestDownload: showLatestDownload()
         case .themes: chooseTheme()
+        case .open(let request): open(request)
         }
+    }
+
+    /// Opens something on the Mac, moves beside it and, for the weather, lets Claude explain it.
+    private func open(_ request: Desk.Request) {
+        let id = turn
+        draw(.icon("point"))
+        Desk.open(request) { [weak self] opened in
+            guard let self, self.turn == id, self.chat.isOpen else { return }
+            guard let opened else { return self.explain(Strings.text("screen.failed"), id) }
+            if let window = opened.window {
+                self.stage.glide(to: Desk.spot(beside: window), speed: 7)
+                // The opened app has the keyboard now; take it back for the next question.
+                self.chat.focus()
+            }
+            if case .weather = request { self.explain(opened.text ?? Strings.text("screen.unread"), id) }
+            else { self.after(0.8, id) { $0.draw(.icon("done")) } }
+        }
+    }
+
+    /// The first, short answer may still be arriving.
+    private func explain(_ screen: String, _ id: Int) {
+        if CommandLine.arguments.contains("--trace") {
+            FileHandle.standardError.write(Data("SENT \(screen)\nEND\n".utf8))
+        }
+        guard brain.isBusy else { return brain.explain(screen) }
+        after(0.1, id) { $0.explain(screen, id) }
     }
 
     /// Copy, paste and the like only work in the chat field when the app has an Edit menu.
@@ -353,7 +387,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Development
 
-    /// `--ask <question>`, `--brain <program>`, `--open`, `--point <file>`, `--stopwatch`, `--themes`, `--pick <number>`, `--drag`, `--drag-away`, `--allow-accessibility`, `--trace`,
+    /// `--ask <question>`, `--brain <program>`, `--open`, `--point <file>`, `--stopwatch`, `--themes`, `--pick <number>`, `--drag`, `--drag-away`, `--allow-accessibility`, `--trace`, `--read <bundle id>`,
     /// `--hide-after <seconds>`,
     /// `--record <folder>`
     private func runDevelopmentCommand() {
@@ -401,6 +435,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.stage.endDrag(at: .zero) }
                 }
             }
+            if let bundle = value("--read") {
+                let text = WindowReader.frontWindow(of: bundle).map { "\($0.frame)\n" + WindowReader.text(of: $0) } ?? "no window"
+                FileHandle.standardError.write(Data((text + "\nEND\n").utf8))
+            }
             if arguments.contains("--trace") {
                 Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
                     let p = self.stage.apparentCenter
@@ -408,12 +446,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
             if let folder = value("--record") {
-                for i in 0..<60 {
+                for i in 0..<100 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.15) {
                         self.stage.writeImage(to: URL(fileURLWithPath: folder)
-                            .appendingPathComponent(String(format: "%02d.png", i)))
+                            .appendingPathComponent(String(format: "%03d.png", i)))
                         self.chat.writeImage(to: URL(fileURLWithPath: folder)
-                            .appendingPathComponent(String(format: "chat%02d.png", i)))
+                            .appendingPathComponent(String(format: "chat%03d.png", i)))
                     }
                 }
             }

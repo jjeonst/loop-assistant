@@ -5,6 +5,9 @@ import Foundation
 enum Strings {
     private static let defaults = [
         "chat.placeholder": "What can I do for you?",
+        "screen.failed": "It could not be opened or found. Tell the user.",
+        "screen.unread": "The app is open, but its contents could not be read. Tell the user it is on screen.",
+        "chat.searching": "Searching the web...",
         "chat.notInstalled": "Chat needs the Claude Code CLI, which I could not find on this Mac.",
         "chat.signedOut": "Claude is not signed in. Run claude auth login once in Terminal, then ask again.",
         "chat.limit": "Your Claude usage limit is reached for now. Please try again later.",
