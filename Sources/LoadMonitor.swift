@@ -5,7 +5,7 @@ enum PauseReason: String {
 }
 
 /// Decides when the animation should back off. Heat, power and app switches arrive
-/// as notifications; CPU load is polled only while the panel is open.
+/// as notifications; CPU load is polled only while Loop is visible.
 final class LoadMonitor {
     var onChange: ((PauseReason?) -> Void)?
     var isManuallyPaused = false { didSet { evaluate() } }
@@ -29,6 +29,7 @@ final class LoadMonitor {
     }
 
     func startPolling() {
+        stopPolling()
         lastTicks = nil
         highSamples = 0
         cpuIsHigh = false

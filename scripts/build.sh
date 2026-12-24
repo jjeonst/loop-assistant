@@ -1,14 +1,14 @@
 #!/bin/bash
-# Builds DK.app using only the Command Line Tools and prints its path.
+# Builds Loop.app using only the Command Line Tools and prints its path.
 # The output goes to a temporary folder because code signing fails inside
 # iCloud-synced folders such as Desktop.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-APP="${TMPDIR:-/tmp}/dk-assistant-build/DK.app"
+APP="${TMPDIR:-/tmp}/loop-assistant-build/Loop.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp Info.plist "$APP/Contents/Info.plist"
 if [ -f local/strings.json ]; then cp local/strings.json "$APP/Contents/Resources/"; fi
-swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" Sources/*.swift -o "$APP/Contents/MacOS/DK"
+swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" Sources/*.swift -o "$APP/Contents/MacOS/Loop"
 codesign --force --sign - "$APP"
 echo "$APP"

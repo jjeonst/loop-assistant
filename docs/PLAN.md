@@ -2,15 +2,16 @@
 
 ## Overview
 
-DK is a personal macOS assistant with an abstract red rune-circle look and a concise,
-secretary-like tone. It is not a pet or mascot.
+Loop is a personal macOS assistant drawn as a single living line, with a
+concise, secretary-like tone. It is not a pet or mascot.
 
 ## Interface
 
 - A small menu bar icon. No global shortcut and no launch at login.
-- Clicking the icon opens a rotating rune circle with a text chat panel.
-- The circle speeds up and emits sparks while working, and stays dim when idle.
-- All glyphs are original designs.
+- Clicking the icon pulls a line out of the menu bar. It never splits or breaks.
+- The head finds the way, the body follows, sways slightly, then settles into a shape.
+- Each state has its own one-stroke shape. Extra lines appear for things like digits.
+- Later, chat replies can request a scene as validated data. Loop never runs generated code.
 
 ## Features
 
@@ -33,7 +34,7 @@ secretary-like tone. It is not a pet or mascot.
 ## Milestones
 
 1. Repository and plan
-2. Rune circle, menu bar icon, auto-pause, quit and uninstall
+2. Menu bar icon, living line, themes, stopwatch, auto-pause and uninstall
 3. Chat
 4. File search and organizing
 5. Calendar and Reminders
