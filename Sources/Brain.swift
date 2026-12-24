@@ -82,9 +82,9 @@ final class Brain {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
         let process = Process(), stdin = Pipe(), stdout = Pipe()
-        process.executableURL = program
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
         process.currentDirectoryURL = folder
-        process.arguments = [
+        process.arguments = ["-p", Brain.sandbox, program.path] + [
             "-p", "--safe-mode", "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
             "--no-session-persistence", "--model", "sonnet", "--effort", "low", "--system-prompt", Brain.prompt,
             "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose",
@@ -110,6 +110,15 @@ final class Brain {
         pending = Data()
         isFresh = true
         return true
+    }
+
+    /// Keeps Claude out of personal folders altogether. It looks up earlier project folders
+    /// when it starts, which would otherwise make macOS ask for access on Loop's behalf.
+    private static var sandbox: String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let folders = ["Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures", "Library/Mobile Documents",
+                       "Library/CloudStorage"].map { "(subpath \"\(home)/\($0)\")" }
+        return "(version 1)(allow default)(deny file-read* file-write* \(folders.joined(separator: " ")) (subpath \"/Volumes\"))"
     }
 
     private func stop() {

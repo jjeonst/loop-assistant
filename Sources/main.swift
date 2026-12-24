@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var stopwatch: Stopwatch?
     private var stopwatchTimer: Timer?
     private var isPointing = false
+    private var spot = FileGuide.Spot(center: .zero, pointsLeft: false, pointsUp: true)
     /// Changes with every new action, so delayed steps of an older one are dropped.
     private var turn = 0
 
@@ -28,7 +29,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Theme.current = theme
             self.stage.setTheme(theme)
         }
-        stage.onMoved = { UserDefaults.standard.set(NSStringFromPoint($0), forKey: "center") }
+        stage.onMoved = { [weak self] in
+            // A drag away from a file is only temporary.
+            if self?.isPointing == false { UserDefaults.standard.set(NSStringFromPoint($0), forKey: "center") }
+        }
         connectChat()
         addEditMenu()
         runDevelopmentCommand()
@@ -217,18 +221,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Shows a file in Finder, then slithers over and points at that window.
+    /// Shows a file in Finder, then slithers over and points at it.
     private func point(to file: URL) {
         begin()
         let id = turn
-        FileGuide.reveal(file) { [weak self] window in
+        FileGuide.reveal(file) { [weak self] target in
             guard let self, self.turn == id else { return }
-            let spot = window.map(FileGuide.spot)
             self.isPointing = true
-            self.stage.show(.icon("point", title: Strings.text("found.title"), detail: file.lastPathComponent,
-                                  mirrored: spot?.pointsLeft ?? false),
-                            at: spot?.center ?? self.here, icon: self.iconPoint)
+            self.spot.pointsUp = true
+            guard let target, let window = target.windowFrame else {
+                return self.stage.show(self.pointScene(file), at: self.here, icon: self.iconPoint)
+            }
+            self.spot = FileGuide.spot(for: target.fileFrame(in: window), in: window)
+            if CommandLine.arguments.contains("--trace") {
+                FileHandle.standardError.write(Data((target.describe() + "\n").utf8))
+            }
+            self.stage.show(self.pointScene(file), at: self.spot.center, icon: self.iconPoint)
+            self.follow(target, id, last: window)
         }
+    }
+
+    private func pointScene(_ file: URL) -> Scene {
+        .icon("point", title: Strings.text("found.title"), detail: file.lastPathComponent,
+              mirrored: spot.pointsLeft, flipped: !spot.pointsUp)
+    }
+
+    /// Keeps pointing at the file while its window moves, and comes back after a drag.
+    private func follow(_ target: FileGuide.Target, _ id: Int, last: NSRect, isMoving: Bool = false) {
+        after(isMoving ? 0.03 : 0.15, id) { me in
+            guard !me.stage.isDragged else { return me.follow(target, id, last: last) }
+            // The window was closed, minimized or left on another space.
+            guard let window = target.windowFrame else { return me.dismiss() }
+            let spot = FileGuide.spot(for: target.fileFrame(in: window), in: window)
+            let moves = window != last
+            if spot.hasSameDirection(as: me.spot) {
+                me.stage.glide(to: spot.center, speed: moves || isMoving ? 24 : 9)
+            } else if !moves {
+                // There is only room on the other side now.
+                me.spot = spot
+                me.stage.show(me.pointScene(target.file), at: spot.center, icon: me.iconPoint)
+            }
+            me.follow(target, id, last: window, isMoving: moves)
+        }
+    }
+
+    /// Lets Loop see where a file is inside a Finder window. macOS shows its own dialog.
+    @objc private func askForAccessibility() {
+        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     }
 
     // MARK: Stopwatch
@@ -278,6 +318,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         add("menu.theme", #selector(chooseTheme), to: menu)
         add("menu.pause", #selector(togglePause), to: menu)
         menu.items.last?.state = monitor.isManuallyPaused ? .on : .off
+        if !AXIsProcessTrusted() { add("menu.accessibility", #selector(askForAccessibility), to: menu) }
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: Strings.text("menu.quit"), action: #selector(NSApplication.terminate(_:)),
                                 keyEquivalent: ""))
@@ -312,7 +353,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Development
 
-    /// `--ask <question>`, `--brain <program>`, `--open`, `--point <file>`, `--stopwatch`, `--themes`, `--pick <number>`, `--drag`, `--hide-after <seconds>`,
+    /// `--ask <question>`, `--brain <program>`, `--open`, `--point <file>`, `--stopwatch`, `--themes`, `--pick <number>`, `--drag`, `--drag-away`, `--allow-accessibility`, `--trace`,
+    /// `--hide-after <seconds>`,
     /// `--record <folder>`
     private func runDevelopmentCommand() {
         let arguments = CommandLine.arguments
@@ -341,6 +383,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         if i == 0 { self.stage.beginDrag(at: mouse) } else { self.stage.continueDrag(to: mouse) }
                         if i == steps { self.stage.endDrag(at: mouse) }
                     }
+                }
+            }
+            if arguments.contains("--allow-accessibility") {
+                self.askForAccessibility()
+                Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { timer in
+                    guard AXIsProcessTrusted() else { return }
+                    timer.invalidate()
+                    FileHandle.standardError.write(Data("allowed\n".utf8))
+                }
+            }
+            if arguments.contains("--drag-away") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) {
+                    let from = self.stage.center
+                    self.stage.beginDrag(at: from)
+                    self.stage.continueDrag(to: NSPoint(x: from.x - 260, y: from.y + 120))
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.stage.endDrag(at: .zero) }
+                }
+            }
+            if arguments.contains("--trace") {
+                Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
+                    let p = self.stage.apparentCenter
+                    FileHandle.standardError.write(Data("\(Int(p.x)) \(Int(p.y)) \(self.stage.isVisible)\n".utf8))
                 }
             }
             if let folder = value("--record") {

@@ -33,6 +33,7 @@ enum Strings {
         "theme.yosemite": "Yosemite Sequoia",
         "theme.detroit": "Detroit Motors",
         "theme.alaska": "Alaska Aurora",
+        "menu.accessibility": "Allow pointing at exact files...",
         "menu.pause": "Pause animation",
         "menu.quit": "Quit Loop",
     ]

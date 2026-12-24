@@ -67,12 +67,14 @@ final class Stage: NSObject {
         var target = NSPoint.zero, offset = NSPoint.zero
         var lean: CGFloat = 0, leanSpeed: CGFloat = 0, energy: CGFloat = 0
         var time: Double
+        /// How quickly the drawing catches up, and whether the new place is the user's choice.
+        var speed: CGFloat = 24, isByUser = true
 
         mutating func step(_ now: Double) {
             let dt = CGFloat(min(max(now - time, 0.001), 0.05))
             time = now
             let before = offset
-            offset = offset + (target - offset) * (1 - exp(-dt * 24))
+            offset = offset + (target - offset) * (1 - exp(-dt * speed))
             let velocity = (offset - before) * (1 / dt)
             energy += (min(velocity.length / 900, 1) - energy) * (1 - exp(-dt * 7))
             let wanted = min(max(-velocity.x / 9000, -0.09), 0.09)
@@ -162,7 +164,7 @@ final class Stage: NSObject {
                 : Axis(center: target + item.offset, half: NSPoint(x: item.theme?.isUpward == true ? 0 : 96 * item.scale, y: 40 * item.scale))
             setLabel(item, of: strand, at: target)
             let points = shape.points.map { q in
-                CGPoint(x: (item.mirrored ? -q.x : q.x) * item.scale, y: q.y * item.scale) + item.offset + target
+                CGPoint(x: (item.mirrored ? -q.x : q.x) * item.scale, y: (item.flipped ? -q.y : q.y) * item.scale) + item.offset + target
             }
             if isCalm { strand.line.jump(to: points, loop: shape.loop) } else {
                 strand.line.go(to: points, loop: shape.loop, snappy: scene.isLive && !moved && i < known,
@@ -457,6 +459,8 @@ final class Stage: NSObject {
         if !d.moved, change.length < 4 { return }
         drag = (mouse, true)
         if pull == nil { pull = Pull(time: CACurrentMediaTime()) }
+        pull!.speed = 24
+        pull!.isByUser = true
         pull!.target = pull!.target + change
         if isCalm { pull!.offset = pull!.target }
         placeHandle()
@@ -481,8 +485,26 @@ final class Stage: NSObject {
         }
         anchor = anchor + pull.target
         self.pull = nil
-        onMoved?(center)
+        if pull.isByUser { onMoved?(center) }
         return true
+    }
+
+    /// Where the drawing is right now, even in the middle of a move.
+    var apparentCenter: NSPoint { center + (pull?.offset ?? .zero) }
+    var isDragged: Bool { drag != nil }
+
+    /// Moves the drawing as it is, without redrawing it.
+    func glide(to newCenter: NSPoint, speed: CGFloat) {
+        guard isVisible, !isGallery, drag == nil else { return }
+        let change = newCenter - center
+        if (change - (pull?.target ?? .zero)).length < 0.5 { return }
+        if pull == nil { pull = Pull(time: CACurrentMediaTime()) }
+        pull!.target = change
+        pull!.speed = speed
+        pull!.isByUser = false
+        if isCalm { pull!.offset = change }
+        placeHandle()
+        run()
     }
 
     // MARK: Gallery

@@ -5,8 +5,9 @@ struct Scene {
     struct Item: Equatable {
         var shape: String
         var offset = CGPoint.zero
-        var scale: CGFloat = 1.2
+        var scale = Scene.iconScale
         var mirrored = false
+        var flipped = false
         /// Own theme and label, for scenes that show several themes at once.
         var theme: Theme?
     }
@@ -14,9 +15,10 @@ struct Scene {
     enum Entrance { case menuBar, edges }
 
     static let maxLines = 12
+    static let iconScale: CGFloat = 1.2, iconHalfSize = CGSize(width: 74, height: 70)
 
     var items: [Item]
-    var halfSize = CGSize(width: 74, height: 70)
+    var halfSize = Scene.iconHalfSize
     var title: String?
     var detail: String?
     /// Quick moves for values that change while they are on screen.
@@ -26,8 +28,9 @@ struct Scene {
     /// Where new lines come from.
     var entrance = Entrance.menuBar
 
-    static func icon(_ shape: String, title: String? = nil, detail: String? = nil, mirrored: Bool = false) -> Scene {
-        Scene(items: [Item(shape: shape, mirrored: mirrored)], title: title, detail: detail)
+    static func icon(_ shape: String, title: String? = nil, detail: String? = nil, mirrored: Bool = false,
+                     flipped: Bool = false) -> Scene {
+        Scene(items: [Item(shape: shape, mirrored: mirrored, flipped: flipped)], title: title, detail: detail)
     }
 
     /// One of the wide theme scenes, in the current colors.

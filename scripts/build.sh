@@ -10,5 +10,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp Info.plist "$APP/Contents/Info.plist"
 if [ -f local/strings.json ]; then cp local/strings.json "$APP/Contents/Resources/"; fi
 swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" Sources/*.swift -o "$APP/Contents/MacOS/Loop"
-codesign --force --sign - "$APP"
+# With the optional local certificate, permissions survive new builds.
+IDENTITY=$(security find-certificate -c "Loop Local Signing" -Z 2>/dev/null | awk '/SHA-1/ {print $NF; exit}' || true)
+codesign --force --sign "${IDENTITY:--}" "$APP"
 echo "$APP"

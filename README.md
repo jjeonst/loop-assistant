@@ -41,10 +41,26 @@ claude auth login
 
 - Claude runs without tools, connectors or your Claude Code settings, so it cannot read
   files or run commands. Loop checks this at every start and stops if it is not the case.
+- A sandbox also blocks Claude from Desktop, Documents, Downloads, media folders, iCloud
+  Drive and external disks.
 - Questions are sent to Anthropic. Loop keeps the conversation in memory only and forgets
   it when the chat closes.
 - Claude can ask Loop to draw a known shape, start the stopwatch, show the latest download
   or open the theme gallery. Anything else is ignored.
+
+## Permissions
+
+| Permission | Used for |
+|---|---|
+| Downloads folder | "Show latest download" |
+| Accessibility (optional), called Device Control and Data Access in newer macOS versions | Pointing at the exact file instead of its window |
+
+macOS asks again after every new build, because it treats each one as a different app. To
+be asked only once, create a local signing certificate before installing:
+
+```bash
+./scripts/create-signing-identity.sh
+```
 
 ## How the drawing works
 

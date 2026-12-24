@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 - 2026-12-25
+
+- The arrow follows the Finder window and returns to the file after a drag. With the
+  optional Accessibility permission it points at the file itself instead of the window
+- Claude is kept out of personal folders by a sandbox, which also stops an unneeded
+  request for access to Desktop
+- Optional local signing certificate, so permissions survive new builds
+
 ## 0.3.0 - 2026-12-25
 
 - Chat: click the menu bar icon and type. Answers come from the locally installed Claude
